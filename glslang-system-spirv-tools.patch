@@ -1,0 +1,76 @@
+diff -ruN glslang-16.6.0.orig/CMakeLists.txt glslang-16.6.0/CMakeLists.txt
+--- glslang-16.6.0.orig/CMakeLists.txt
++++ glslang-16.6.0/CMakeLists.txt
+@@ -317,6 +317,23 @@
+     endif()
+ endif()
+ 
++# SPIRV-Tools-opt is static and depends on the static SPIRV-Tools archive.
++# That archive holds both the C++ pieces the optimizer needs and the C API.
++# Put the shared C API first in the interface so the options/validator
++# objects are not copied into libglslang. The static archive still supplies
++# C++ symbols that libSPIRV-Tools-shared does not export. CMake links a
++# static library before its interface dependencies, which is the order that
++# leaves spvOptimizerOptionsCreate undefined for the shared library.
++if(ENABLE_OPT AND BUILD_SHARED_LIBS)
++    if(NOT TARGET SPIRV-Tools-shared)
++        message(FATAL_ERROR
++            "SPIRV-Tools-shared was not found. Refusing to copy the static "
++            "SPIRV-Tools C API into libglslang.")
++    endif()
++    set_property(TARGET SPIRV-Tools-opt PROPERTY
++        INTERFACE_LINK_LIBRARIES SPIRV-Tools-shared SPIRV-Tools)
++endif()
++
+ if(ENABLE_OPT)
+     message(STATUS "optimizer enabled")
+     add_compile_definitions(ENABLE_OPT=1)
+diff -ruN glslang-16.6.0.orig/SPIRV/CMakeLists.txt glslang-16.6.0/SPIRV/CMakeLists.txt
+--- glslang-16.6.0.orig/SPIRV/CMakeLists.txt
++++ glslang-16.6.0/SPIRV/CMakeLists.txt
+@@ -90,7 +90,13 @@
+ endif()
+ 
+ if(ENABLE_OPT)
+-    target_link_libraries(SPIRV INTERFACE glslang PUBLIC SPIRV-Tools-opt)
++    if(BUILD_SHARED_LIBS AND TARGET SPIRV-Tools-shared)
++        # libSPIRV is a stub. The optimizer is inside libglslang, and the
++        # C API is libSPIRV-Tools-shared, reached through glslang.
++        target_link_libraries(SPIRV INTERFACE glslang)
++    else()
++        target_link_libraries(SPIRV INTERFACE glslang PUBLIC SPIRV-Tools-opt)
++    endif()
+     target_include_directories(SPIRV PUBLIC
+         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../External>)
+ else()
+diff -ruN glslang-16.6.0.orig/glslang/CMakeLists.txt glslang-16.6.0/glslang/CMakeLists.txt
+--- glslang-16.6.0.orig/glslang/CMakeLists.txt
++++ glslang-16.6.0/glslang/CMakeLists.txt
+@@ -193,7 +193,17 @@
+     if(ENABLE_OPT)
+         target_include_directories(glslang PUBLIC
+             $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../External>)
+-        target_link_libraries(glslang SPIRV-Tools-opt)
++        if(BUILD_SHARED_LIBS AND TARGET SPIRV-Tools-shared)
++            # Shared C API first. Static optimizer and its C++ dependencies
++            # stay private and are not exported.
++            target_link_libraries(glslang PUBLIC SPIRV-Tools-shared)
++            target_link_libraries(glslang PRIVATE SPIRV-Tools-opt)
++            target_link_options(glslang PRIVATE
++                "LINKER:--exclude-libs,libSPIRV-Tools-opt.a"
++                "LINKER:--exclude-libs,libSPIRV-Tools.a")
++        else()
++            target_link_libraries(glslang PUBLIC SPIRV-Tools-opt)
++        endif()
+     endif()
+ endif()
+ 
+@@ -201,7 +211,7 @@
+ if(UNIX OR "${CMAKE_SYSTEM_NAME}" STREQUAL "Fuchsia" OR ANDROID)
+     set(THREADS_PREFER_PTHREAD_FLAG ON)
+     find_package(Threads REQUIRED)
+-    target_link_libraries(glslang Threads::Threads)
++    target_link_libraries(glslang PUBLIC Threads::Threads)
+ endif()
+ 
+ ################################################################################

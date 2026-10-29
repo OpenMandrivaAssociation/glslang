@@ -1,7 +1,4 @@
-# (akien) No soname upstream, arbitrarily using 0 for now
-# Without proper soname, the devel package would not generate the
-# devel() provides that RPM relies on to pull in the proper deps
-# in reverse dependencies.
+# SONAME tracks the upstream major parsed from CHANGES.md. 16.6.0 stays 16.
 %define major 16
 %define libname %mklibname %{name}
 %define devname %mklibname %{name} -d
@@ -14,21 +11,27 @@
 %global optflags %{optflags} -g1
 
 Name:		glslang
-Version:	16.4.0
+Version:	16.6.0
 Release:	1
 Summary:	Khronos reference front-end for GLSL and ESSL, and sample SPIR-V generator
 Group:		System/Libraries
 License:	BSD and GPLv3+ and ASL 2.0
 URL:		https://github.com/KhronosGroup/glslang
 Source0:	%url/archive/%{version}/%{name}-%{version}.tar.gz
+# Shared system SPIRV-Tools for the C API. The static optimizer stays
+# private so libglslang does not export a second copy of that ABI.
+Patch0:		glslang-system-spirv-tools.patch
 # https://github.com/KhronosGroup/glslang/pull/1621
+# Historical pkg-config patch. 16.x uses find_package, and this does not apply.
 #Patch1:		0001-CMake-Allow-linking-against-system-installed-SPIRV-T.patch
 # https://github.com/KhronosGroup/glslang/pull/2419
 #Patch2:		0001-CMake-Make-glslang-default-resource-limits-STATIC.patch
 #Patch3:		0002-CMake-Use-VERSION-SOVERSION-for-all-shared-libs.patch
 BuildRequires:	cmake
 BuildRequires:	ninja
-BuildRequires:	pkgconfig(SPIRV-Tools)
+BuildRequires:	python
+BuildRequires:	cmake(SPIRV-Tools)
+BuildRequires:	cmake(SPIRV-Tools-opt)
 
 %description
 %{name} is the official reference compiler front end for the OpenGL
@@ -45,6 +48,7 @@ Library files for %{name}.
 
 %package -n %{devname}
 Summary:	Development files for %{name}
+Group:		Development/Other
 Requires:	%{libname} = %{EVRD}
 Provides:	%{name}-devel = %{EVRD}
 
@@ -60,11 +64,13 @@ interpretation of the specifications for these languages.
 find . -name '*.h' -or -name '*.cpp' -or -name '*.hpp'| xargs chmod a-x
 
 %build
+# ALLOW_EXTERNAL_SPIRV_TOOLS uses the system SPIRV-Tools that matches
+# known_good.json for this release (v2026.4, ef96ed76). The bash
+# testsuite runs in %%check; gtest is not required for that.
 %cmake \
-  -DGLSLANG_SOVERSION=%{major} \
-  -DGLSLANG_VERSION=%{version} \
-  -DALLOW_EXTERNAL_SPIRV_TOOLS:BOOL=ON \
-  -G Ninja
+	-DALLOW_EXTERNAL_SPIRV_TOOLS:BOOL=ON \
+	-DGLSLANG_TESTS:BOOL=OFF \
+	-G Ninja
 
 %ninja_build
 
@@ -77,9 +83,44 @@ ln -s %{name}/SPIRV %{buildroot}%{_includedir}/
 # Not needed, linked into the shared libs
 rm -f %{buildroot}%{_libdir}/*.a
 
+# -lglslang must also pull in the shared C API. The versioned library
+# keeps the optimizer private and records DT_NEEDED on
+# libSPIRV-Tools-shared, which is enough for programs already built.
+# AS_NEEDED drops the extra dependency when the program does not
+# reference those symbols.
+rm -f %{buildroot}%{_libdir}/libglslang.so
+cat > %{buildroot}%{_libdir}/libglslang.so << 'EOF'
+INPUT(libglslang.so.%{major} AS_NEEDED(-lSPIRV-Tools-shared))
+EOF
+
+so=%{buildroot}%{_libdir}/libglslang.so.%{major}
+if nm -D --defined-only "$so" | grep -E ' spv'; then
+	echo "libglslang exports SPIRV-Tools symbols" >&2
+	exit 1
+fi
+# Options objects must stay in libSPIRV-Tools-shared. A local copy is the
+# old duplicated ABI (spvOptimizerOptionsCreate must be undefined here).
+if nm "$so" | grep -E ' [tT] spvOptimizerOptionsCreate$'; then
+	echo "libglslang embedded spvOptimizerOptionsCreate" >&2
+	exit 1
+fi
+if ! nm -D --undefined-only "$so" | grep -q ' spvOptimizerOptionsCreate$'; then
+	echo "libglslang does not use the system spvOptimizerOptionsCreate" >&2
+	exit 1
+fi
+if ! readelf -d "$so" | grep -q 'libSPIRV-Tools-shared\.so'; then
+	echo "libglslang does not need libSPIRV-Tools-shared" >&2
+	exit 1
+fi
+if ! nm -D --defined-only "$so" | grep -q glslang; then
+	echo "libglslang exports no glslang symbols" >&2
+	exit 1
+fi
+
 %check
+# spirv-remap is gone. runtests takes the glslang binary and an HLSL flag.
 cd Test
-LD_LIBRARY_PATH+=%{buildroot}%{_libdir} ./runtests localResults %{buildroot}%{_bindir}/glslangValidator %{buildroot}%{_bindir}/spirv-remap
+LD_LIBRARY_PATH="%{buildroot}%{_libdir}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./runtests localResults %{buildroot}%{_bindir}/glslang 1
 cd -
 
 %files
