@@ -1,7 +1,7 @@
-diff -ruN glslang-16.6.0.orig/CMakeLists.txt glslang-16.6.0/CMakeLists.txt
---- glslang-16.6.0.orig/CMakeLists.txt
-+++ glslang-16.6.0/CMakeLists.txt
-@@ -317,6 +317,23 @@
+diff -ruN a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt	2026-12-02 00:20:08.000000000 +0100
++++ b/CMakeLists.txt	2026-12-16 23:44:37.194590800 +0100
+@@ -319,6 +319,23 @@
      endif()
  endif()
  
@@ -25,9 +25,9 @@ diff -ruN glslang-16.6.0.orig/CMakeLists.txt glslang-16.6.0/CMakeLists.txt
  if(ENABLE_OPT)
      message(STATUS "optimizer enabled")
      add_compile_definitions(ENABLE_OPT=1)
-diff -ruN glslang-16.6.0.orig/SPIRV/CMakeLists.txt glslang-16.6.0/SPIRV/CMakeLists.txt
---- glslang-16.6.0.orig/SPIRV/CMakeLists.txt
-+++ glslang-16.6.0/SPIRV/CMakeLists.txt
+diff -ruN a/SPIRV/CMakeLists.txt b/SPIRV/CMakeLists.txt
+--- a/SPIRV/CMakeLists.txt	2026-12-02 00:20:08.000000000 +0100
++++ b/SPIRV/CMakeLists.txt	2026-12-16 23:44:37.194975376 +0100
 @@ -90,7 +90,13 @@
  endif()
  
@@ -43,14 +43,14 @@ diff -ruN glslang-16.6.0.orig/SPIRV/CMakeLists.txt glslang-16.6.0/SPIRV/CMakeLis
      target_include_directories(SPIRV PUBLIC
          $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../External>)
  else()
-diff -ruN glslang-16.6.0.orig/glslang/CMakeLists.txt glslang-16.6.0/glslang/CMakeLists.txt
---- glslang-16.6.0.orig/glslang/CMakeLists.txt
-+++ glslang-16.6.0/glslang/CMakeLists.txt
+diff -ruN a/glslang/CMakeLists.txt b/glslang/CMakeLists.txt
+--- a/glslang/CMakeLists.txt	2026-12-02 00:20:08.000000000 +0100
++++ b/glslang/CMakeLists.txt	2026-12-16 23:46:54.069504621 +0100
 @@ -193,7 +193,17 @@
      if(ENABLE_OPT)
          target_include_directories(glslang PUBLIC
              $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../External>)
--        target_link_libraries(glslang SPIRV-Tools-opt)
+-        target_link_libraries(glslang PUBLIC SPIRV-Tools-opt)
 +        if(BUILD_SHARED_LIBS AND TARGET SPIRV-Tools-shared)
 +            # Shared C API first. Static optimizer and its C++ dependencies
 +            # stay private and are not exported.
@@ -65,12 +65,3 @@ diff -ruN glslang-16.6.0.orig/glslang/CMakeLists.txt glslang-16.6.0/glslang/CMak
      endif()
  endif()
  
-@@ -201,7 +211,7 @@
- if(UNIX OR "${CMAKE_SYSTEM_NAME}" STREQUAL "Fuchsia" OR ANDROID)
-     set(THREADS_PREFER_PTHREAD_FLAG ON)
-     find_package(Threads REQUIRED)
--    target_link_libraries(glslang Threads::Threads)
-+    target_link_libraries(glslang PUBLIC Threads::Threads)
- endif()
- 
- ################################################################################

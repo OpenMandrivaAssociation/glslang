@@ -1,4 +1,4 @@
-# SONAME tracks the upstream major parsed from CHANGES.md. 16.6.0 stays 16.
+# SONAME tracks the upstream major parsed from CHANGES.md. 16.7.0 stays 16.
 %define major 16
 %define libname %mklibname %{name}
 %define devname %mklibname %{name} -d
@@ -11,7 +11,7 @@
 %global optflags %{optflags} -g1
 
 Name:		glslang
-Version:	16.6.0
+Version:	16.7.0
 Release:	1
 Summary:	Khronos reference front-end for GLSL and ESSL, and sample SPIR-V generator
 Group:		System/Libraries
@@ -65,7 +65,7 @@ find . -name '*.h' -or -name '*.cpp' -or -name '*.hpp'| xargs chmod a-x
 
 %build
 # ALLOW_EXTERNAL_SPIRV_TOOLS uses the system SPIRV-Tools that matches
-# known_good.json for this release (v2026.4, ef96ed76). The bash
+# known_good.json for this release (bae21b0e). The bash
 # testsuite runs in %%check; gtest is not required for that.
 %cmake \
 	-DALLOW_EXTERNAL_SPIRV_TOOLS:BOOL=ON \
